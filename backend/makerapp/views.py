@@ -35,11 +35,11 @@ from makerauth.permissions import (
 
 
 class SchoolViewSet(ModelViewSet):
-    queryset = School.objects.all()
+    queryset = School.objects.all().order_by('name')
     serializer_class = SchoolSerializer
 
     def get_permissions(self):
-        if self.action in ['list', 'retrieve']:
+        if self.action in ['list', 'retrieve', 'create']:
             return [IsAuthenticated()]
         return [IsOwnerOrManager()]
 
