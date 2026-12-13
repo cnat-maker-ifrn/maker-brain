@@ -1,3 +1,4 @@
+import re
 from rest_framework import serializers
 from makerapp.models import School, Company, Visit, Service, ScheduleBlock
 
@@ -13,16 +14,34 @@ class CompanySerializer(serializers.ModelSerializer):
         model = Company
         fields = '__all__'
 
+    def to_internal_value(self, data):
+        if hasattr(data, 'get') and 'cnpj' in data:
+            data = data.dict() if hasattr(data, 'dict') else dict(data)
+            raw_cnpj = data.get('cnpj')
+            if raw_cnpj is not None:
+                digits = re.sub(r'\D', '', str(raw_cnpj))
+                data['cnpj'] = digits if digits else None
+        return super().to_internal_value(data)
+
+    def validate_cnpj(self, value):
+        if value is not None and len(value) != 14:
+            raise serializers.ValidationError('CNPJ must have 14 digits.')
+        return value
+
 
 class VisitSerializer(serializers.ModelSerializer):
     requester_name = serializers.CharField(source='requester.name', read_only=True)
     school_name = serializers.CharField(source='school.name', read_only=True)
     company_name = serializers.CharField(source='company.name', read_only=True)
+    company_is_incubated = serializers.SerializerMethodField()
 
     class Meta:
         model = Visit
         fields = '__all__'
         read_only_fields = ['acceptance_status', 'has_visited', 'is_visit_closed', 'real_number_of_visitors']
+
+    def get_company_is_incubated(self, obj):
+        return obj.company.is_incubated if obj.company else None
 
     def validate(self, data):
         requester_origin = data.get('requester_origin', getattr(self.instance, 'requester_origin', None))
@@ -112,11 +131,28 @@ class ScheduleBlockSerializer(serializers.ModelSerializer):
 
 class ServiceSerializer(serializers.ModelSerializer):
     requester_name = serializers.CharField(source='requester.name', read_only=True)
+    school_name = serializers.CharField(source='school.name', read_only=True)
+    company_name = serializers.CharField(source='company.name', read_only=True)
+    company_is_incubated = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
         fields = '__all__'
         read_only_fields = ['requester', 'acceptance_status', 'is_completed']
+
+    def get_company_is_incubated(self, obj):
+        return obj.company.is_incubated if obj.company else None
+
+    def validate(self, data):
+        school = data.get('school', getattr(self.instance, 'school', None))
+        company = data.get('company', getattr(self.instance, 'company', None))
+
+        if school and company:
+            raise serializers.ValidationError(
+                'A service cannot be linked to both a school and a company.'
+            )
+
+        return data
 
 
 class ServiceStatusUpdateSerializer(serializers.ModelSerializer):

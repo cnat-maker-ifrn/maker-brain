@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { SlotPicker } from './SlotPicker';
+import { SchoolSelector } from './SchoolSelector';
+import { CompanySelector } from './CompanySelector';
 import { useCreateVisit } from '../hooks/useCreateVisit';
-import { schoolService } from '../services/schoolService';
-import { companyService } from '../services/companyService';
 import { VISIT_CONSTRAINTS } from '@/frontLib/visitAvailability';
 
 const VISIT_TYPE_OPTIONS = [
@@ -29,11 +29,6 @@ const DEPARTMENT_OPTIONS = [
   { value: 'diac', label: 'DIAC' },
 ];
 
-const SCHOOL_TYPE_OPTIONS = [
-  { value: 'public', label: 'Pública' },
-  { value: 'private', label: 'Privada' },
-];
-
 const INITIAL_VALUES = {
   visit_type: 'fast',
   requester_origin: 'external',
@@ -44,38 +39,17 @@ const INITIAL_VALUES = {
   description: '',
 };
 
-const INITIAL_NEW_SCHOOL = {
-  name: '',
-  school_type: 'public',
-  city: '',
-  state: '',
-};
-
 export function CreateVisitForm({ onCreated }) {
   const [values, setValues] = useState(INITIAL_VALUES);
   const [schedulingDate, setSchedulingDate] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [schools, setSchools] = useState([]);
-  const [companies, setCompanies] = useState([]);
-  const [isAddingSchool, setIsAddingSchool] = useState(false);
-  const [newSchool, setNewSchool] = useState(INITIAL_NEW_SCHOOL);
-  const [newSchoolErrors, setNewSchoolErrors] = useState({});
-  const [isSavingSchool, setIsSavingSchool] = useState(false);
-  const [recentlyAddedSchool, setRecentlyAddedSchool] = useState(null);
+  const schoolSelectorRef = useRef(null);
+  const companySelectorRef = useRef(null);
 
   const { createVisit, isSubmitting, serverErrors, isSuccess } = useCreateVisit();
 
   const errors = { ...fieldErrors, ...serverErrors };
   const maxVisitors = VISIT_CONSTRAINTS[values.visit_type]?.maxVisitors;
-
-  useEffect(() => {
-    if (values.requester_origin === 'school' && schools.length === 0) {
-      schoolService.list().then(({ data }) => setSchools(data)).catch(() => {});
-    }
-    if (values.requester_origin === 'company' && companies.length === 0) {
-      companyService.list().then(({ data }) => setCompanies(data)).catch(() => {});
-    }
-  }, [values.requester_origin, schools.length, companies.length]);
 
   const setField = (field) => (event) => {
     const raw = event.target.value;
@@ -83,59 +57,7 @@ export function CreateVisitForm({ onCreated }) {
     setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
   };
 
-  const validateNewSchool = () => {
-    const errs = {};
-    if (!newSchool.name || !newSchool.name.trim()) {
-      errs.name = 'Informe o nome da escola.';
-    }
-    if (!newSchool.school_type) {
-      errs.school_type = 'Selecione se a escola é pública ou privada.';
-    }
-    return errs;
-  };
-
-  const handleSaveSchool = async () => {
-    const errs = validateNewSchool();
-    setNewSchoolErrors(errs);
-    if (Object.keys(errs).length > 0) return null;
-
-    setIsSavingSchool(true);
-    try {
-      const payload = {
-        name: newSchool.name.trim(),
-        school_type: newSchool.school_type,
-        city: newSchool.city ? newSchool.city.trim() : '',
-        state: newSchool.state ? newSchool.state.trim().toUpperCase() : '',
-      };
-      const { data } = await schoolService.create(payload);
-      setSchools((prev) => [...prev, data]);
-      setValues((prev) => ({ ...prev, school: data.id }));
-      setFieldErrors((prev) => ({ ...prev, school: undefined }));
-      setRecentlyAddedSchool(data.name);
-      setIsAddingSchool(false);
-      setNewSchool(INITIAL_NEW_SCHOOL);
-      setNewSchoolErrors({});
-      return data;
-    } catch (err) {
-      const serverErr = err.response?.data;
-      if (serverErr && typeof serverErr === 'object') {
-        setNewSchoolErrors({
-          name: serverErr.name?.[0],
-          school_type: serverErr.school_type?.[0],
-          city: serverErr.city?.[0],
-          state: serverErr.state?.[0],
-          general: serverErr.detail || serverErr.non_field_errors?.[0] || 'Erro ao cadastrar a escola. Verifique os campos.',
-        });
-      } else {
-        setNewSchoolErrors({ general: 'Erro ao cadastrar a escola. Tente novamente.' });
-      }
-      return null;
-    } finally {
-      setIsSavingSchool(false);
-    }
-  };
-
-  const validate = (schoolOverride) => {
+  const validate = (schoolOverride, companyOverride) => {
     const nextErrors = {};
     if (!schedulingDate) nextErrors.scheduling_date = 'Escolha um dia e horário.';
     if (!values.forecast_number_of_visitors) {
@@ -144,10 +66,12 @@ export function CreateVisitForm({ onCreated }) {
       nextErrors.forecast_number_of_visitors = `Máximo de ${maxVisitors} visitantes para esse tipo de visita.`;
     }
     const effectiveSchool = schoolOverride !== undefined ? schoolOverride : values.school;
+    const effectiveCompany = companyOverride !== undefined ? companyOverride : values.company;
+
     if (values.requester_origin === 'school' && !effectiveSchool) {
       nextErrors.school = 'Selecione a escola.';
     }
-    if (values.requester_origin === 'company' && !values.company) {
+    if (values.requester_origin === 'company' && !effectiveCompany) {
       nextErrors.company = 'Selecione a empresa.';
     }
     if (values.requester_origin === 'cnat' && !values.cnat_department) {
@@ -160,13 +84,20 @@ export function CreateVisitForm({ onCreated }) {
     event.preventDefault();
 
     let selectedSchool = values.school;
-    if (values.requester_origin === 'school' && isAddingSchool) {
-      const saved = await handleSaveSchool();
-      if (!saved) return;
-      selectedSchool = saved.id;
+    if (values.requester_origin === 'school' && schoolSelectorRef.current) {
+      const res = await schoolSelectorRef.current.savePendingIfOpen();
+      if (!res.ok) return;
+      selectedSchool = res.id;
     }
 
-    const validationErrors = validate(selectedSchool);
+    let selectedCompany = values.company;
+    if (values.requester_origin === 'company' && companySelectorRef.current) {
+      const res = await companySelectorRef.current.savePendingIfOpen();
+      if (!res.ok) return;
+      selectedCompany = res.id;
+    }
+
+    const validationErrors = validate(selectedSchool, selectedCompany);
     setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
 
@@ -178,7 +109,7 @@ export function CreateVisitForm({ onCreated }) {
       description: values.description || null,
       cnat_department: values.requester_origin === 'cnat' ? values.cnat_department : null,
       school: values.requester_origin === 'school' ? selectedSchool : null,
-      company: values.requester_origin === 'company' ? values.company : null,
+      company: values.requester_origin === 'company' ? selectedCompany : null,
     };
 
     const succeeded = await createVisit(payload);
@@ -250,165 +181,21 @@ export function CreateVisitForm({ onCreated }) {
       )}
 
       {values.requester_origin === 'school' && (
-        <div className="flex flex-col gap-2">
-          {!isAddingSchool ? (
-            <>
-              <Select
-                id="school"
-                label="Escola"
-                placeholder="Selecione a escola"
-                options={[
-                  ...schools.map((school) => ({
-                    value: school.id,
-                    label: `${school.name}${school.school_type ? ` (${school.school_type === 'public' ? 'Pública' : 'Privada'})` : ''}`,
-                  })),
-                  { value: '__add_new__', label: '+ Cadastrar nova escola...' },
-                ]}
-                value={values.school}
-                onChange={(e) => {
-                  if (e.target.value === '__add_new__') {
-                    setIsAddingSchool(true);
-                    setNewSchoolErrors({});
-                  } else {
-                    setField('school')(e);
-                  }
-                }}
-                error={errors.school}
-              />
-
-              <div className="flex items-center justify-between text-xs px-0.5">
-                <span className="text-gray-500">Sua escola não está na lista?</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAddingSchool(true);
-                    setNewSchoolErrors({});
-                  }}
-                  className="font-medium text-forest-600 hover:text-forest-700 hover:underline cursor-pointer flex items-center gap-1"
-                >
-                  <span className="font-bold">+</span> Cadastrar nova escola
-                </button>
-              </div>
-
-              {recentlyAddedSchool && (
-                <p className="rounded-md border border-forest-200 bg-forest-50 px-3 py-1.5 text-xs text-forest-700">
-                  ✓ Escola <strong>{recentlyAddedSchool}</strong> cadastrada e selecionada!
-                </p>
-              )}
-            </>
-          ) : (
-            <div className="rounded-xl border border-forest-200 bg-forest-50/40 p-4 space-y-4">
-              <div className="flex items-start justify-between border-b border-forest-100 pb-3">
-                <div>
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-forest-600">
-                    Nova Escola
-                  </p>
-                  <h4 className="text-sm font-semibold text-gray-900">
-                    Cadastrar escola
-                  </h4>
-                  <p className="text-xs text-gray-500">
-                    Cadastre a instituição caso ela ainda não conste no sistema.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAddingSchool(false);
-                    setNewSchoolErrors({});
-                  }}
-                  className="text-xs font-medium text-gray-500 hover:text-gray-700 cursor-pointer"
-                >
-                  ✕ Voltar para a lista
-                </button>
-              </div>
-
-              {newSchoolErrors.general && (
-                <p className="rounded-md border border-danger-100 bg-danger-50 px-3 py-2 text-xs text-danger-600">
-                  {newSchoolErrors.general}
-                </p>
-              )}
-
-              <Input
-                id="new_school_name"
-                label="Nome da escola *"
-                placeholder="Ex: Escola Estadual Floriano Peixoto"
-                value={newSchool.name}
-                onChange={(e) => {
-                  setNewSchool((prev) => ({ ...prev, name: e.target.value }));
-                  setNewSchoolErrors((prev) => ({ ...prev, name: undefined }));
-                }}
-                error={newSchoolErrors.name}
-                disabled={isSavingSchool}
-              />
-
-              <Select
-                id="new_school_type"
-                label="Tipo de escola *"
-                placeholder="Selecione se é pública ou privada"
-                options={SCHOOL_TYPE_OPTIONS}
-                value={newSchool.school_type}
-                onChange={(e) => {
-                  setNewSchool((prev) => ({ ...prev, school_type: e.target.value }));
-                  setNewSchoolErrors((prev) => ({ ...prev, school_type: undefined }));
-                }}
-                error={newSchoolErrors.school_type}
-                disabled={isSavingSchool}
-              />
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Input
-                  id="new_school_city"
-                  label="Cidade (opcional)"
-                  placeholder="Ex: Natal"
-                  value={newSchool.city}
-                  onChange={(e) => setNewSchool((prev) => ({ ...prev, city: e.target.value }))}
-                  disabled={isSavingSchool}
-                />
-                <Input
-                  id="new_school_state"
-                  label="Estado / UF (opcional)"
-                  placeholder="Ex: RN"
-                  maxLength={2}
-                  value={newSchool.state}
-                  onChange={(e) => setNewSchool((prev) => ({ ...prev, state: e.target.value.toUpperCase() }))}
-                  disabled={isSavingSchool}
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-forest-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAddingSchool(false);
-                    setNewSchoolErrors({});
-                  }}
-                  disabled={isSavingSchool}
-                  className="rounded-md border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 cursor-pointer disabled:opacity-50"
-                >
-                  Voltar para seleção
-                </button>
-                <Button
-                  type="button"
-                  isLoading={isSavingSchool}
-                  onClick={handleSaveSchool}
-                  className="px-3.5 py-2 text-xs cursor-pointer"
-                >
-                  Cadastrar e selecionar escola
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
+        <SchoolSelector
+          ref={schoolSelectorRef}
+          value={values.school}
+          onChange={(schoolId) => setValues((prev) => ({ ...prev, school: schoolId }))}
+          onClearError={() => setFieldErrors((prev) => ({ ...prev, school: undefined }))}
+          error={errors.school}
+        />
       )}
 
       {values.requester_origin === 'company' && (
-        <Select
-          id="company"
-          label="Empresa"
-          placeholder="Selecione a empresa"
-          options={companies.map((company) => ({ value: company.id, label: company.name }))}
+        <CompanySelector
+          ref={companySelectorRef}
           value={values.company}
-          onChange={setField('company')}
+          onChange={(companyId) => setValues((prev) => ({ ...prev, company: companyId }))}
+          onClearError={() => setFieldErrors((prev) => ({ ...prev, company: undefined }))}
           error={errors.company}
         />
       )}

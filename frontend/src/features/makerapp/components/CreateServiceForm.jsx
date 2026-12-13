@@ -1,13 +1,21 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
+import { SchoolSelector } from './SchoolSelector';
+import { CompanySelector } from './CompanySelector';
 import { useCreateService } from '../hooks/useCreateService';
 
 const SERVICE_TYPE_OPTIONS = [
   { value: '3d_printing', label: 'Impressão 3D' },
   { value: 'laser_cutting', label: 'Corte a Laser' },
   { value: 'stamping', label: 'Estampagem' },
+];
+
+const SERVICE_LINK_OPTIONS = [
+  { value: 'none', label: 'Nenhum (Individual)' },
+  { value: 'school', label: 'Escola' },
+  { value: 'company', label: 'Empresa' },
 ];
 
 const ALLOWED_FILE_EXTENSIONS = ['stl', 'obj', 'jpg', 'jpeg', 'png'];
@@ -17,9 +25,12 @@ const INITIAL_VALUES = {
   description: '',
   quantity: '',
   file: null,
+  link_type: 'none',
+  school: '',
+  company: '',
 };
 
-function validateServiceForm(values) {
+function validateServiceForm(values, schoolOverride, companyOverride) {
   const errors = {};
 
   if (!values.name) errors.name = 'Selecione o tipo de serviço.';
@@ -36,12 +47,24 @@ function validateServiceForm(values) {
     }
   }
 
+  const effectiveSchool = schoolOverride !== undefined ? schoolOverride : values.school;
+  const effectiveCompany = companyOverride !== undefined ? companyOverride : values.company;
+
+  if (values.link_type === 'school' && !effectiveSchool) {
+    errors.school = 'Selecione a escola.';
+  }
+  if (values.link_type === 'company' && !effectiveCompany) {
+    errors.company = 'Selecione a empresa.';
+  }
+
   return errors;
 }
 
 export function CreateServiceForm({ onCreated }) {
   const [values, setValues] = useState(INITIAL_VALUES);
   const [fieldErrors, setFieldErrors] = useState({});
+  const schoolSelectorRef = useRef(null);
+  const companySelectorRef = useRef(null);
   const { createService, isSubmitting, serverErrors, isSuccess } = useCreateService();
 
   const errors = { ...fieldErrors, ...serverErrors };
@@ -60,13 +83,31 @@ export function CreateServiceForm({ onCreated }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    const validationErrors = validateServiceForm(values);
+    let selectedSchool = values.school;
+    if (values.link_type === 'school' && schoolSelectorRef.current) {
+      const res = await schoolSelectorRef.current.savePendingIfOpen();
+      if (!res.ok) return;
+      selectedSchool = res.id;
+    }
+
+    let selectedCompany = values.company;
+    if (values.link_type === 'company' && companySelectorRef.current) {
+      const res = await companySelectorRef.current.savePendingIfOpen();
+      if (!res.ok) return;
+      selectedCompany = res.id;
+    }
+
+    const validationErrors = validateServiceForm(values, selectedSchool, selectedCompany);
     setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
 
     const succeeded = await createService({
-      ...values,
+      name: values.name,
+      description: values.description,
       quantity: Number(values.quantity),
+      file: values.file,
+      school: values.link_type === 'school' ? selectedSchool : null,
+      company: values.link_type === 'company' ? selectedCompany : null,
     });
 
     if (succeeded) onCreated?.();
@@ -111,6 +152,48 @@ export function CreateServiceForm({ onCreated }) {
         error={errors.quantity}
         min={1}
       />
+
+      <Select
+        id="link_type"
+        label="Vínculo (opcional)"
+        placeholder="Selecione o vínculo"
+        options={SERVICE_LINK_OPTIONS}
+        value={values.link_type}
+        onChange={(event) => {
+          const nextLinkType = event.target.value;
+          setValues((prev) => ({
+            ...prev,
+            link_type: nextLinkType,
+            school: nextLinkType === 'school' ? prev.school : '',
+            company: nextLinkType === 'company' ? prev.company : '',
+          }));
+          setFieldErrors((prev) => ({
+            ...prev,
+            school: undefined,
+            company: undefined,
+          }));
+        }}
+      />
+
+      {values.link_type === 'school' && (
+        <SchoolSelector
+          ref={schoolSelectorRef}
+          value={values.school}
+          onChange={(schoolId) => setValues((prev) => ({ ...prev, school: schoolId }))}
+          onClearError={() => setFieldErrors((prev) => ({ ...prev, school: undefined }))}
+          error={errors.school}
+        />
+      )}
+
+      {values.link_type === 'company' && (
+        <CompanySelector
+          ref={companySelectorRef}
+          value={values.company}
+          onChange={(companyId) => setValues((prev) => ({ ...prev, company: companyId }))}
+          onClearError={() => setFieldErrors((prev) => ({ ...prev, company: undefined }))}
+          error={errors.company}
+        />
+      )}
 
       <Input
         id="description"

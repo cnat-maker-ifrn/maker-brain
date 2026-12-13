@@ -104,6 +104,21 @@ export function ServiceCard({
               Quantidade: <span className="text-forest-700 font-semibold">{service.quantity}</span>
             </span>
 
+            {service.school_name && (
+              <span>
+                Escola: <span className="font-medium text-gray-700">{service.school_name}</span>
+              </span>
+            )}
+
+            {service.company_name && (
+              <span>
+                Empresa: <span className="font-medium text-gray-700">{service.company_name}</span>
+                {service.company_is_incubated !== null && service.company_is_incubated !== undefined && (
+                  <span className="text-gray-500"> ({service.company_is_incubated ? 'Incubada' : 'Não incubada'})</span>
+                )}
+              </span>
+            )}
+
             {fileName && (
               <span className="inline-flex items-center gap-1 text-forest-600 max-w-[180px] sm:max-w-xs truncate">
                 <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -200,6 +215,21 @@ export function ServiceCard({
           <span className="inline-flex items-center gap-1 font-medium text-gray-700">
             Quantidade: <span className="text-forest-700 font-semibold">{service.quantity}</span>
           </span>
+
+          {service.school_name && (
+            <span>
+              Escola: <span className="font-medium text-gray-700">{service.school_name}</span>
+            </span>
+          )}
+
+          {service.company_name && (
+            <span>
+              Empresa: <span className="font-medium text-gray-700">{service.company_name}</span>
+              {service.company_is_incubated !== null && service.company_is_incubated !== undefined && (
+                <span className="text-gray-500"> ({service.company_is_incubated ? 'Incubada' : 'Não incubada'})</span>
+              )}
+            </span>
+          )}
 
           {fileName && (
             <span className="inline-flex items-center gap-1 text-forest-600 max-w-[180px] sm:max-w-xs truncate">

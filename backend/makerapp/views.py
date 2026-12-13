@@ -45,11 +45,11 @@ class SchoolViewSet(ModelViewSet):
 
 
 class CompanyViewSet(ModelViewSet):
-    queryset = Company.objects.all()
+    queryset = Company.objects.all().order_by('name')
     serializer_class = CompanySerializer
 
     def get_permissions(self):
-        if self.action in ['list', 'retrieve']:
+        if self.action in ['list', 'retrieve', 'create']:
             return [IsAuthenticated()]
         return [IsOwnerOrManager()]
 
@@ -262,13 +262,15 @@ class ServiceViewSet(ModelViewSet):
         if not user or not user.is_authenticated:
             return Service.objects.none()
 
+        base_qs = Service.objects.select_related('requester', 'school', 'company')
+
         if self.action == 'mine':
-            return Service.objects.filter(requester=user)
+            return base_qs.filter(requester=user)
 
         if user.groups.filter(name__in=SERVICE_MANAGER_GROUPS).exists() or getattr(user, 'is_superuser', False):
-            return Service.objects.all()
+            return base_qs.all()
 
-        return Service.objects.filter(requester=user)
+        return base_qs.filter(requester=user)
 
     def get_serializer_class(self):
         if getattr(self, 'swagger_fake_view', False):

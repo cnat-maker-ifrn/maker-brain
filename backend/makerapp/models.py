@@ -111,6 +111,8 @@ class Service(models.Model):
         on_delete=models.PROTECT,
         related_name='services',
     )
+    school = models.ForeignKey('School', on_delete=models.PROTECT, related_name='services', null=True, blank=True)
+    company = models.ForeignKey('Company', on_delete=models.PROTECT, related_name='services', null=True, blank=True)
 
     class Meta:
         db_table = "services"

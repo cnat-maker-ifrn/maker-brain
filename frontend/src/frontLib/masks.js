@@ -15,6 +15,16 @@ export function maskCellphone(value) {
     .replace(/(\d{5})(\d{1,4})$/, '$1-$2');
 }
 
+export function maskCNPJ(value) {
+  return value
+    .replace(/\D/g, '')
+    .slice(0, 14)
+    .replace(/(\d{2})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1/$2')
+    .replace(/(\d{4})(\d{1,2})$/, '$1-$2');
+}
+
 export function unmask(value) {
   return value.replace(/\D/g, '');
 }

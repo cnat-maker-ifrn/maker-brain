@@ -16,6 +16,8 @@ export { VisitCard } from './components/VisitCard';
 export { CreateServiceButton } from './components/CreateServiceButton';
 export { CreateServiceModal } from './components/CreateServiceModal';
 export { CreateServiceForm } from './components/CreateServiceForm';
+export { SchoolSelector } from './components/SchoolSelector';
+export { CompanySelector } from './components/CompanySelector';
 export { ServiceCard } from './components/ServiceCard';
 export { MonthlyVisitsBarChart } from './components/report/MonthlyVisitsBarChart';
 export { DirectoratesPieChart } from './components/report/DirectoratesPieChart';

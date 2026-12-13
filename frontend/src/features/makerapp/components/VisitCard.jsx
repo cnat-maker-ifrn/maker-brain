@@ -122,7 +122,12 @@ export function VisitCard({
               <span>Escola: <span className="font-medium text-gray-700">{visit.school_name}</span></span>
             )}
             {visit.company_name && (
-              <span>Empresa: <span className="font-medium text-gray-700">{visit.company_name}</span></span>
+              <span>
+                Empresa: <span className="font-medium text-gray-700">{visit.company_name}</span>
+                {visit.company_is_incubated !== null && visit.company_is_incubated !== undefined && (
+                  <span className="text-gray-500"> ({visit.company_is_incubated ? 'Incubada' : 'Não incubada'})</span>
+                )}
+              </span>
             )}
             {visit.cnat_department && (
               <span>Dep: <span className="font-medium text-gray-700 uppercase">{visit.cnat_department}</span></span>
@@ -237,7 +242,12 @@ export function VisitCard({
             <span>Escola: <span className="font-medium text-gray-700">{visit.school_name}</span></span>
           )}
           {visit.company_name && (
-            <span>Empresa: <span className="font-medium text-gray-700">{visit.company_name}</span></span>
+            <span>
+              Empresa: <span className="font-medium text-gray-700">{visit.company_name}</span>
+              {visit.company_is_incubated !== null && visit.company_is_incubated !== undefined && (
+                <span className="text-gray-500"> ({visit.company_is_incubated ? 'Incubada' : 'Não incubada'})</span>
+              )}
+            </span>
           )}
           {visit.cnat_department && (
             <span>Departamento: <span className="font-medium text-gray-700 uppercase">{visit.cnat_department}</span></span>

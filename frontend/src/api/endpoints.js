@@ -36,6 +36,7 @@ export const endpoints = {
   },
   companies: {
     list: '/makerapp/companies/',
+    create: '/makerapp/companies/',
   },
   services: {
     create: '/makerapp/services/',
