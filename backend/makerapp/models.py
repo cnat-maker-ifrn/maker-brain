@@ -96,6 +96,8 @@ class Service(models.Model):
     ]
 
     ALLOWED_FILE_EXTENSIONS = ['stl', 'obj', 'jpg', 'jpeg', 'png']
+    REQUESTER_ORIGIN_CHOICES = Visit.REQUESTER_ORIGIN_CHOICES
+    DEPARTMENT_CHOICES = Visit.DEPARTMENT_CHOICES
 
     name = models.CharField(max_length=13, choices=SERVICE_TYPE_CHOICES)
     file = models.FileField(
@@ -111,6 +113,8 @@ class Service(models.Model):
         on_delete=models.PROTECT,
         related_name='services',
     )
+    requester_origin = models.CharField(max_length=8, choices=REQUESTER_ORIGIN_CHOICES, default='external')
+    cnat_department = models.CharField(max_length=7, choices=DEPARTMENT_CHOICES, null=True, blank=True)
     school = models.ForeignKey('School', on_delete=models.PROTECT, related_name='services', null=True, blank=True)
     company = models.ForeignKey('Company', on_delete=models.PROTECT, related_name='services', null=True, blank=True)
 

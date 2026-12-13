@@ -125,6 +125,17 @@ class ServiceSchoolCompanyRelationTests(APITestCase):
     def _upload_file(self):
         return SimpleUploadedFile("peca.stl", b"solid peca endsolid", content_type="application/octet-stream")
 
+    def test_create_service_requires_requester_origin(self):
+        self.client.force_authenticate(user=self.requester)
+        res = self.client.post('/api/makerapp/services/', {
+            'name': 'stamping',
+            'quantity': 1,
+            'description': 'Sem vínculo',
+            'file': self._upload_file(),
+        })
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('requester_origin', res.data)
+
     def test_create_service_linked_to_school(self):
         self.client.force_authenticate(user=self.requester)
         res = self.client.post('/api/makerapp/services/', {
@@ -132,14 +143,28 @@ class ServiceSchoolCompanyRelationTests(APITestCase):
             'quantity': 2,
             'description': 'Suporte didático',
             'file': self._upload_file(),
+            'requester_origin': 'school',
             'school': self.school.id,
         })
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertEqual(res.data['requester_origin'], 'school')
         self.assertEqual(res.data['school'], self.school.id)
         self.assertEqual(res.data['school_name'], 'Escola Teste')
         self.assertIsNone(res.data['company'])
         self.assertIsNone(res.data['company_is_incubated'])
         self.assertEqual(Service.objects.get(pk=res.data['id']).school, self.school)
+
+    def test_create_service_requires_school_when_origin_is_school(self):
+        self.client.force_authenticate(user=self.requester)
+        res = self.client.post('/api/makerapp/services/', {
+            'name': '3d_printing',
+            'quantity': 2,
+            'description': 'Sem escola',
+            'file': self._upload_file(),
+            'requester_origin': 'school',
+        })
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('school', res.data)
 
     def test_create_service_linked_to_company(self):
         self.client.force_authenticate(user=self.requester)
@@ -148,26 +173,69 @@ class ServiceSchoolCompanyRelationTests(APITestCase):
             'quantity': 5,
             'description': 'Protótipo de caixa',
             'file': self._upload_file(),
+            'requester_origin': 'company',
             'company': self.company.id,
         })
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertEqual(res.data['requester_origin'], 'company')
         self.assertEqual(res.data['company'], self.company.id)
         self.assertEqual(res.data['company_name'], 'Empresa Incubada Teste')
         self.assertTrue(res.data['company_is_incubated'])
         self.assertIsNone(res.data['school'])
         self.assertEqual(Service.objects.get(pk=res.data['id']).company, self.company)
 
-    def test_create_service_without_school_or_company(self):
+    def test_create_service_requires_company_when_origin_is_company(self):
+        self.client.force_authenticate(user=self.requester)
+        res = self.client.post('/api/makerapp/services/', {
+            'name': 'laser_cutting',
+            'quantity': 5,
+            'description': 'Sem empresa',
+            'file': self._upload_file(),
+            'requester_origin': 'company',
+        })
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('company', res.data)
+
+    def test_create_service_linked_to_cnat_department(self):
+        self.client.force_authenticate(user=self.requester)
+        res = self.client.post('/api/makerapp/services/', {
+            'name': '3d_printing',
+            'quantity': 3,
+            'description': 'Projeto interno',
+            'file': self._upload_file(),
+            'requester_origin': 'cnat',
+            'cnat_department': 'diatinf',
+        })
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertEqual(res.data['requester_origin'], 'cnat')
+        self.assertEqual(res.data['cnat_department'], 'diatinf')
+
+    def test_create_service_requires_department_when_origin_is_cnat(self):
+        self.client.force_authenticate(user=self.requester)
+        res = self.client.post('/api/makerapp/services/', {
+            'name': '3d_printing',
+            'quantity': 3,
+            'description': 'Sem departamento',
+            'file': self._upload_file(),
+            'requester_origin': 'cnat',
+        })
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('cnat_department', res.data)
+
+    def test_create_service_with_external_origin(self):
         self.client.force_authenticate(user=self.requester)
         res = self.client.post('/api/makerapp/services/', {
             'name': 'stamping',
             'quantity': 1,
             'description': 'Camiseta evento',
             'file': self._upload_file(),
+            'requester_origin': 'external',
         })
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertEqual(res.data['requester_origin'], 'external')
         self.assertIsNone(res.data['school'])
         self.assertIsNone(res.data['company'])
+        self.assertIsNone(res.data['cnat_department'])
 
     def test_cannot_link_service_to_both_school_and_company(self):
         self.client.force_authenticate(user=self.requester)
@@ -176,6 +244,7 @@ class ServiceSchoolCompanyRelationTests(APITestCase):
             'quantity': 1,
             'description': 'Conflito',
             'file': self._upload_file(),
+            'requester_origin': 'school',
             'school': self.school.id,
             'company': self.company.id,
         })
@@ -188,6 +257,7 @@ class ServiceSchoolCompanyRelationTests(APITestCase):
             description='Com escola',
             quantity=1,
             requester=self.requester,
+            requester_origin='school',
             school=self.school,
         )
         service_company = Service.objects.create(
@@ -196,6 +266,7 @@ class ServiceSchoolCompanyRelationTests(APITestCase):
             description='Com empresa',
             quantity=1,
             requester=self.requester,
+            requester_origin='company',
             company=self.company,
         )
         self.assertEqual(self.school.services.count(), 1)

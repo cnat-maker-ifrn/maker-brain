@@ -134,6 +134,7 @@ class ServiceSerializer(serializers.ModelSerializer):
     school_name = serializers.CharField(source='school.name', read_only=True)
     company_name = serializers.CharField(source='company.name', read_only=True)
     company_is_incubated = serializers.SerializerMethodField()
+    requester_origin = serializers.ChoiceField(choices=Service.REQUESTER_ORIGIN_CHOICES, required=True)
 
     class Meta:
         model = Service
@@ -144,8 +145,19 @@ class ServiceSerializer(serializers.ModelSerializer):
         return obj.company.is_incubated if obj.company else None
 
     def validate(self, data):
+        requester_origin = data.get('requester_origin', getattr(self.instance, 'requester_origin', None))
         school = data.get('school', getattr(self.instance, 'school', None))
         company = data.get('company', getattr(self.instance, 'company', None))
+        cnat_department = data.get('cnat_department', getattr(self.instance, 'cnat_department', None))
+
+        if requester_origin == 'school' and not school:
+            raise serializers.ValidationError({'school': 'School is required when requester origin is school.'})
+
+        if requester_origin == 'company' and not company:
+            raise serializers.ValidationError({'company': 'Company is required when requester origin is company.'})
+
+        if requester_origin == 'cnat' and not cnat_department:
+            raise serializers.ValidationError({'cnat_department': 'Department is required when requester origin is CNAT.'})
 
         if school and company:
             raise serializers.ValidationError(

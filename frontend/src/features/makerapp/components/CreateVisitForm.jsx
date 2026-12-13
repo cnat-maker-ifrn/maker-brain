@@ -7,26 +7,12 @@ import { SchoolSelector } from './SchoolSelector';
 import { CompanySelector } from './CompanySelector';
 import { useCreateVisit } from '../hooks/useCreateVisit';
 import { VISIT_CONSTRAINTS } from '@/frontLib/visitAvailability';
+import { REQUESTER_ORIGIN_OPTIONS, DEPARTMENT_OPTIONS } from '../constants/origins';
 
 const VISIT_TYPE_OPTIONS = [
   { value: 'fast', label: 'Rápida (até 20 min)' },
   { value: 'childish', label: 'Infantil (até 30 min)' },
   { value: 'technical', label: 'Técnica (até 30 min)' },
-];
-
-const REQUESTER_ORIGIN_OPTIONS = [
-  { value: 'cnat', label: 'CNAT' },
-  { value: 'school', label: 'Escola' },
-  { value: 'company', label: 'Empresa' },
-  { value: 'external', label: 'Externo' },
-];
-
-const DEPARTMENT_OPTIONS = [
-  { value: 'diatinf', label: 'DIATINF' },
-  { value: 'diaren', label: 'DIAREN' },
-  { value: 'diacon', label: 'DIACON' },
-  { value: 'diacin', label: 'DIACIN' },
-  { value: 'diac', label: 'DIAC' },
 ];
 
 const INITIAL_VALUES = {

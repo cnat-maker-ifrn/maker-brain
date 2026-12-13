@@ -5,17 +5,12 @@ import { Button } from '@/components/ui/Button';
 import { SchoolSelector } from './SchoolSelector';
 import { CompanySelector } from './CompanySelector';
 import { useCreateService } from '../hooks/useCreateService';
+import { REQUESTER_ORIGIN_OPTIONS, DEPARTMENT_OPTIONS } from '../constants/origins';
 
 const SERVICE_TYPE_OPTIONS = [
   { value: '3d_printing', label: 'Impressão 3D' },
   { value: 'laser_cutting', label: 'Corte a Laser' },
   { value: 'stamping', label: 'Estampagem' },
-];
-
-const SERVICE_LINK_OPTIONS = [
-  { value: 'none', label: 'Nenhum (Individual)' },
-  { value: 'school', label: 'Escola' },
-  { value: 'company', label: 'Empresa' },
 ];
 
 const ALLOWED_FILE_EXTENSIONS = ['stl', 'obj', 'jpg', 'jpeg', 'png'];
@@ -25,7 +20,8 @@ const INITIAL_VALUES = {
   description: '',
   quantity: '',
   file: null,
-  link_type: 'none',
+  requester_origin: '',
+  cnat_department: '',
   school: '',
   company: '',
 };
@@ -47,13 +43,20 @@ function validateServiceForm(values, schoolOverride, companyOverride) {
     }
   }
 
+  if (!values.requester_origin) {
+    errors.requester_origin = 'Selecione o vínculo.';
+  }
+
   const effectiveSchool = schoolOverride !== undefined ? schoolOverride : values.school;
   const effectiveCompany = companyOverride !== undefined ? companyOverride : values.company;
 
-  if (values.link_type === 'school' && !effectiveSchool) {
+  if (values.requester_origin === 'cnat' && !values.cnat_department) {
+    errors.cnat_department = 'Selecione o departamento.';
+  }
+  if (values.requester_origin === 'school' && !effectiveSchool) {
     errors.school = 'Selecione a escola.';
   }
-  if (values.link_type === 'company' && !effectiveCompany) {
+  if (values.requester_origin === 'company' && !effectiveCompany) {
     errors.company = 'Selecione a empresa.';
   }
 
@@ -84,14 +87,14 @@ export function CreateServiceForm({ onCreated }) {
     event.preventDefault();
 
     let selectedSchool = values.school;
-    if (values.link_type === 'school' && schoolSelectorRef.current) {
+    if (values.requester_origin === 'school' && schoolSelectorRef.current) {
       const res = await schoolSelectorRef.current.savePendingIfOpen();
       if (!res.ok) return;
       selectedSchool = res.id;
     }
 
     let selectedCompany = values.company;
-    if (values.link_type === 'company' && companySelectorRef.current) {
+    if (values.requester_origin === 'company' && companySelectorRef.current) {
       const res = await companySelectorRef.current.savePendingIfOpen();
       if (!res.ok) return;
       selectedCompany = res.id;
@@ -106,8 +109,10 @@ export function CreateServiceForm({ onCreated }) {
       description: values.description,
       quantity: Number(values.quantity),
       file: values.file,
-      school: values.link_type === 'school' ? selectedSchool : null,
-      company: values.link_type === 'company' ? selectedCompany : null,
+      requester_origin: values.requester_origin,
+      cnat_department: values.requester_origin === 'cnat' ? values.cnat_department : null,
+      school: values.requester_origin === 'school' ? selectedSchool : null,
+      company: values.requester_origin === 'company' ? selectedCompany : null,
     });
 
     if (succeeded) onCreated?.();
@@ -154,28 +159,44 @@ export function CreateServiceForm({ onCreated }) {
       />
 
       <Select
-        id="link_type"
-        label="Vínculo (opcional)"
+        id="requester_origin"
+        label="Vínculo / Origem da solicitação"
         placeholder="Selecione o vínculo"
-        options={SERVICE_LINK_OPTIONS}
-        value={values.link_type}
+        options={REQUESTER_ORIGIN_OPTIONS}
+        value={values.requester_origin}
         onChange={(event) => {
-          const nextLinkType = event.target.value;
+          const nextOrigin = event.target.value;
           setValues((prev) => ({
             ...prev,
-            link_type: nextLinkType,
-            school: nextLinkType === 'school' ? prev.school : '',
-            company: nextLinkType === 'company' ? prev.company : '',
+            requester_origin: nextOrigin,
+            cnat_department: nextOrigin === 'cnat' ? prev.cnat_department : '',
+            school: nextOrigin === 'school' ? prev.school : '',
+            company: nextOrigin === 'company' ? prev.company : '',
           }));
           setFieldErrors((prev) => ({
             ...prev,
+            requester_origin: undefined,
+            cnat_department: undefined,
             school: undefined,
             company: undefined,
           }));
         }}
+        error={errors.requester_origin}
       />
 
-      {values.link_type === 'school' && (
+      {values.requester_origin === 'cnat' && (
+        <Select
+          id="cnat_department"
+          label="Departamento"
+          placeholder="Selecione o departamento"
+          options={DEPARTMENT_OPTIONS}
+          value={values.cnat_department}
+          onChange={setField('cnat_department')}
+          error={errors.cnat_department}
+        />
+      )}
+
+      {values.requester_origin === 'school' && (
         <SchoolSelector
           ref={schoolSelectorRef}
           value={values.school}
@@ -185,7 +206,7 @@ export function CreateServiceForm({ onCreated }) {
         />
       )}
 
-      {values.link_type === 'company' && (
+      {values.requester_origin === 'company' && (
         <CompanySelector
           ref={companySelectorRef}
           value={values.company}
